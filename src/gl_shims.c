@@ -175,6 +175,7 @@ static so_default_dynlib g_gl_dynlib[] = {
     { "glVertexAttrib3fv", (uintptr_t)gl_nop },
     { "glVertexAttrib4f", (uintptr_t)gl_nop },
     { "glVertexAttrib4fv", (uintptr_t)gl_nop },
+    { "glTexParameteriv", (uintptr_t)gl_nop },
     { "eglGetProcAddress", (uintptr_t)gl_ret_zero },
 };
 

@@ -310,6 +310,54 @@ static void add_sym(const char *name, uintptr_t fn) {
 
 #define ADD(n, f) add_sym(n, (uintptr_t)(f))
 
+static char *g_dummy_environ_arr[] = { NULL };
+static char **g_dummy_environ = g_dummy_environ_arr;
+
+static void *mmap_shim(void *addr, size_t length, int prot, int flags, int fd, long offset) {
+    (void)addr; (void)prot; (void)flags; (void)fd; (void)offset;
+    void *p = calloc(1, length ? length : 4096);
+    return p ? p : (void *)-1;
+}
+
+static int munmap_shim(void *addr, size_t length) {
+    (void)length;
+    if (addr && addr != (void *)-1) free(addr);
+    return 0;
+}
+
+static void *memmem_shim(const void *haystack, size_t hlen, const void *needle, size_t nlen) {
+    if (!nlen) return (void *)haystack;
+    if (hlen < nlen) return NULL;
+    const unsigned char *h = (const unsigned char *)haystack;
+    const unsigned char *n = (const unsigned char *)needle;
+    for (size_t i = 0; i <= hlen - nlen; i++) {
+        if (h[i] == n[0] && memcmp(h + i, n, nlen) == 0) return (void *)(h + i);
+    }
+    return NULL;
+}
+
+static char *basename_shim(char *path) {
+    if (!path || !*path) return ".";
+    char *p = strrchr(path, '/');
+    return p ? p + 1 : path;
+}
+
+static char *realpath_shim(const char *path, char *resolved) {
+    if (!path) return NULL;
+    if (!resolved) {
+        char *res = (char *)malloc(strlen(path) + 1);
+        if (res) strcpy(res, path);
+        return res;
+    }
+    strcpy(resolved, path);
+    return resolved;
+}
+
+static const char *gai_strerror_shim(int err) {
+    (void)err;
+    return "network disabled";
+}
+
 so_default_dynlib *get_bionic_dynlib(int *out_count) {
     if (g_dynlib_count == 0) {
         /* Runtime / Bionic internals */
@@ -580,6 +628,43 @@ so_default_dynlib *get_bionic_dynlib(int *out_count) {
         ADD("pipe", ret_neg1_shim);
         ADD("dup2", ret_neg1_shim);
         ADD("system", ret_neg1_shim);
+        ADD("mmap", mmap_shim);
+        ADD("munmap", munmap_shim);
+        ADD("memmem", memmem_shim);
+        ADD("basename", basename_shim);
+        ADD("realpath", realpath_shim);
+        ADD("gai_strerror", gai_strerror_shim);
+        ADD("environ", &g_dummy_environ);
+        ADD("fcntl", ret0_shim);
+        ADD("ioctl", ret_neg1_shim);
+        ADD("readlink", ret_neg1_shim);
+        ADD("gethostname", ret_neg1_shim);
+        ADD("getpeername", ret_neg1_shim);
+        ADD("getsockname", ret_neg1_shim);
+        ADD("getaddrinfo", ret_neg1_shim);
+        ADD("freeaddrinfo", ret0_shim);
+        ADD("gethostbyname_r", ret_neg1_shim);
+        ADD("gethostbyaddr", ret0_shim);
+        ADD("inet_addr", ret_neg1_shim);
+        ADD("inet_ntoa", ret0_shim);
+        ADD("inet_ntop", ret0_shim);
+        ADD("inet_pton", ret0_shim);
+        ADD("signal", ret0_shim);
+        ADD("sigaction", ret0_shim);
+        ADD("sigemptyset", ret0_shim);
+        ADD("sigaddset", ret0_shim);
+        ADD("sigsetjmp", ret0_shim);
+        ADD("siglongjmp", ret0_shim);
+        ADD("pthread_sigmask", ret0_shim);
+        ADD("pthread_getschedparam", ret0_shim);
+        ADD("pthread_setschedparam", ret0_shim);
+        ADD("sched_get_priority_min", ret0_shim);
+        ADD("sched_get_priority_max", ret0_shim);
+        ADD("alarm", ret0_shim);
+        ADD("raise", ret0_shim);
+        ADD("strerror_r", ret0_shim);
+        ADD("getpwuid", ret0_shim);
+        ADD("times", ret0_shim);
 
         /* Append vitaGL shims */
         int gl_count = 0;
