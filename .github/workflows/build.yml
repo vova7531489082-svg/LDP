@@ -19,18 +19,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake git curl bzip2 xz-utils libarchive-tools python3
 
-      - name: Install VitaSDK (SoftFP)
-        run: |
-          git clone --depth=1 https://github.com/vitasdk-softfp/vdpm /tmp/vdpm
-          cd /tmp/vdpm
-          ./bootstrap-vitasdk.sh
-          export PATH="$VITASDK/bin:$PATH"
-          ./install-all.sh
-          echo "$VITASDK/bin" >> "$GITHUB_PATH"
+      - name: Cache VitaSDK SoftFP
+        id: cache-vitasdk
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/vitasdk
+          key: vitasdk-softfp-v1
 
-      - name: Build and install kubridge, libmathneon, vitaShaRK, vitaGL (SoftFP)
+      - name: Install VitaSDK (SoftFP) + libs
+        if: steps.cache-vitasdk.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p "$VITASDK"
+          URL=$(gh api repos/vitasdk-softfp/autobuilds/releases --jq '[.[] | .assets[] | select(.name | test("linux.*\\.tar\\.bz2$"))][0].browser_download_url')
+          echo "Downloading: $URL"
+          curl -fL "$URL" | tar -xj --strip-components=1 -C "$VITASDK"
           export PATH="$VITASDK/bin:$PATH"
+
+          git clone --depth=1 https://github.com/vitasdk-softfp/vdpm /tmp/vdpm
+          cp /tmp/vdpm/include/vdpm "$VITASDK/bin/" 2>/dev/null || true
+          chmod +x /tmp/vdpm/vdpm
+          /tmp/vdpm/vdpm pthread-embedded || true
 
           git clone --depth=1 https://github.com/TheOfficialFloW/kubridge /tmp/kubridge
           cmake -S /tmp/kubridge -B /tmp/kubridge/build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_POLICY_VERSION_MINIMUM=3.5
