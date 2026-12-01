@@ -1,3 +1,4 @@
+#include <locale.h>
 #include "bionic_shims.h"
 #include "gl_shims.h"
 #include "debug.h"

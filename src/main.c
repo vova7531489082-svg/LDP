@@ -58,7 +58,7 @@ int main(int argc, char *argv[]) {
 
     dbg_log("[BOOT] Initializing vitaGL...\n");
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
-    vglUseVram(GL_TRUE);
+    vglUseExtraMem(GL_TRUE);
 
     int dyn_count = 0;
     so_default_dynlib *dyn = get_bionic_dynlib(&dyn_count);
