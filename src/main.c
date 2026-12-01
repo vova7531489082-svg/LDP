@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
+const unsigned char __attribute__((used)) g_velf_seg0_pad[0x2500] = { 1 };
 int _newlib_heap_size_user = 128 * 1024 * 1024;
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 
