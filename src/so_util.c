@@ -346,7 +346,6 @@ void so_initialize(so_module *mod) {
     for (int i = 0; i < mod->num_init_array; i++) {
         uintptr_t fn = (uintptr_t)mod->init_array[i];
         if (fn && fn != (uintptr_t)-1) {
-            dbg_log("[SO]   init[%d] = 0x%08X\n", i, (unsigned int)fn);
             mod->init_array[i]();
         }
     }

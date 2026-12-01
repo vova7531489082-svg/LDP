@@ -172,7 +172,10 @@ static void *dlsym_shim(void *handle, const char *symbol) {
     (void)handle;
     if (!symbol) return NULL;
     uintptr_t addr = so_symbol_global(symbol);
-    if (addr) return (void *)addr;
+    if (addr) {
+        dbg_log("[DL] dlsym HIT(so): '%s' -> 0x%08X\n", symbol, (unsigned int)addr);
+        return (void *)addr;
+    }
     int count = 0;
     so_default_dynlib *tbl = get_bionic_dynlib(&count);
     for (int i = 0; i < count; i++) {
