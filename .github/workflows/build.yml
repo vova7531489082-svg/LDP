@@ -24,7 +24,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /home/runner/vitasdk
-          key: vitasdk-softfp-v3
+          key: vitasdk-softfp-v4
 
       - name: Install VitaSDK (SoftFP) + libs
         if: steps.cache-vitasdk.outputs.cache-hit != 'true'
@@ -54,7 +54,7 @@ jobs:
           make -C /tmp/math-neon -j$(nproc) install
 
           git clone --depth=1 https://github.com/Rinnegatamante/SceShaccCgExt /tmp/SceShaccCgExt
-          make -C /tmp/SceShaccCgExt -j$(nproc) install
+          cmake -S /tmp/SceShaccCgExt -B /tmp/SceShaccCgExt/build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && make -C /tmp/SceShaccCgExt/build -j$(nproc) install
 
           git clone --depth=1 https://github.com/Rinnegatamante/vitaShaRK /tmp/vitaShaRK
           make -C /tmp/vitaShaRK -j$(nproc) install
