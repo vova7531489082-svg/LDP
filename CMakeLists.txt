@@ -34,6 +34,7 @@ target_link_libraries(${PROJECT_NAME}
   vitaGL
   vitashark
   SceShaccCgExt
+  SceShaccCg_stub
   taihen_stub
   kubridge_stub
   mathneon
@@ -51,6 +52,7 @@ target_link_libraries(${PROJECT_NAME}
   SceNetCtl_stub
   pthread
   m
+  stdc++
   c
 )
 
