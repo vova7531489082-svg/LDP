@@ -24,7 +24,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /home/runner/vitasdk
-          key: vitasdk-softfp-v2
+          key: vitasdk-softfp-v3
 
       - name: Install VitaSDK (SoftFP) + libs
         if: steps.cache-vitasdk.outputs.cache-hit != 'true'
@@ -50,11 +50,14 @@ jobs:
           cmake -S /tmp/kubridge -B /tmp/kubridge/build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           make -C /tmp/kubridge/build -j$(nproc) install
 
-          git clone --depth=1 https://github.com/Rinnegatamante/libmathneon /tmp/libmathneon
-          make -C /tmp/libmathneon CFLAGS="-O3 -mfpu=neon -mfloat-abi=softfp" -j$(nproc) install
+          git clone --depth=1 https://github.com/Rinnegatamante/math-neon /tmp/math-neon
+          make -C /tmp/math-neon -j$(nproc) install
+
+          git clone --depth=1 https://github.com/Rinnegatamante/SceShaccCgExt /tmp/SceShaccCgExt
+          make -C /tmp/SceShaccCgExt -j$(nproc) install
 
           git clone --depth=1 https://github.com/Rinnegatamante/vitaShaRK /tmp/vitaShaRK
-          make -C /tmp/vitaShaRK CFLAGS="-O3 -mfloat-abi=softfp" -j$(nproc) install
+          make -C /tmp/vitaShaRK -j$(nproc) install
 
           git clone --depth=1 https://github.com/Rinnegatamante/vitaGL /tmp/vitaGL
           make -C /tmp/vitaGL SOFTFP_ABI=1 NO_DEBUG=1 HAVE_SHARK=1 -j$(nproc) install
