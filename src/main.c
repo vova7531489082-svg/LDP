@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
-int _newlib_heap_size_user = 256 * 1024 * 1024;
+int _newlib_heap_size_user = 128 * 1024 * 1024;
 
 static so_module g_lime_mod;
 static so_module g_app_mod;
@@ -56,15 +56,8 @@ int main(int argc, char *argv[]) {
         return 0;
     }
 
-    dbg_log("[BOOT] Initializing vitaGL...\n");
-    vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
-    vglUseExtraMem(GL_TRUE);
-
-    int dyn_count = 0;
-    so_default_dynlib *dyn = get_bionic_dynlib(&dyn_count);
-
     dbg_log("[BOOT] Loading liblime.so...\n");
-    if (so_file_load(&g_lime_mod, lime_path, 0x98000000) < 0) {
+    if (so_file_load(&g_lime_mod, lime_path, 0) < 0) {
         dbg_log("[ERR] Failed to load liblime.so\n");
         dbg_close();
         sceKernelExitProcess(0);
@@ -72,12 +65,19 @@ int main(int argc, char *argv[]) {
     }
 
     dbg_log("[BOOT] Loading libApplicationMain.so...\n");
-    if (so_file_load(&g_app_mod, app_path, 0x99000000) < 0) {
+    if (so_file_load(&g_app_mod, app_path, 0) < 0) {
         dbg_log("[ERR] Failed to load libApplicationMain.so\n");
         dbg_close();
         sceKernelExitProcess(0);
         return 0;
     }
+
+    dbg_log("[BOOT] Initializing vitaGL...\n");
+    vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
+    vglUseExtraMem(GL_TRUE);
+
+    int dyn_count = 0;
+    so_default_dynlib *dyn = get_bionic_dynlib(&dyn_count);
 
     so_resolve(&g_lime_mod, dyn, dyn_count, 0);
     so_resolve(&g_app_mod, dyn, dyn_count, 0);
