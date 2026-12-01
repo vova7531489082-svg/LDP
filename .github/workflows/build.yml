@@ -33,7 +33,7 @@ jobs:
           export PATH="$VITASDK/bin:$PATH"
 
           git clone --depth=1 https://github.com/TheOfficialFloW/kubridge /tmp/kubridge
-          cmake -S /tmp/kubridge -B /tmp/kubridge/build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+          cmake -S /tmp/kubridge -B /tmp/kubridge/build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build /tmp/kubridge/build --target kubridge_stub -j$(nproc)
           cp /tmp/kubridge/kubridge.h "$VITASDK/arm-vita-eabi/include/"
           cp /tmp/kubridge/build/libkubridge_stub.a "$VITASDK/arm-vita-eabi/lib/"
@@ -50,7 +50,7 @@ jobs:
       - name: Configure and build Level Devil VPK
         run: |
           export PATH="$VITASDK/bin:$PATH"
-          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build -j$(nproc)
           ls -lh build/leveldevil.vpk
 
