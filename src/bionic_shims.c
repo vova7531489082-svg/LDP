@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <wchar.h>
 #include <psp2/kernel/threadmgr.h>
+#include "bionic_pthread.h"
 
 /* Fake Bionic __sF[3] for stdin, stdout, stderr */
 static uint8_t g_bionic_sF[3][88];
@@ -519,7 +520,7 @@ so_default_dynlib *get_bionic_dynlib(int *out_count) {
         /* Time & process */
         ADD("time", time);
         ADD("gettimeofday", gettimeofday);
-        ADD("clock_gettime", clock_gettime);
+        ADD("clock_gettime", clock_gettime_shim);
         ADD("nanosleep", nanosleep);
         ADD("gmtime", gmtime);
         ADD("gmtime_r", gmtime_r);
@@ -543,41 +544,41 @@ so_default_dynlib *get_bionic_dynlib(int *out_count) {
         ADD("longjmp", longjmp);
 
         /* pthreads & semaphores */
-        ADD("pthread_create", pthread_create);
-        ADD("pthread_join", pthread_join);
-        ADD("pthread_detach", pthread_detach);
+        ADD("pthread_create", pthread_create_shim);
+        ADD("pthread_join", pthread_join_shim);
+        ADD("pthread_detach", pthread_detach_shim);
         ADD("pthread_exit", pthread_exit);
-        ADD("pthread_self", pthread_self);
-        ADD("pthread_equal", pthread_equal);
-        ADD("pthread_once", pthread_once);
-        ADD("pthread_key_create", pthread_key_create);
-        ADD("pthread_key_delete", pthread_key_delete);
-        ADD("pthread_getspecific", pthread_getspecific);
-        ADD("pthread_setspecific", pthread_setspecific);
-        ADD("pthread_attr_init", pthread_attr_init);
-        ADD("pthread_attr_destroy", pthread_attr_destroy);
-        ADD("pthread_attr_setdetachstate", pthread_attr_setdetachstate);
-        ADD("pthread_attr_setstacksize", pthread_attr_setstacksize);
-        ADD("pthread_mutex_init", pthread_mutex_init);
-        ADD("pthread_mutex_destroy", pthread_mutex_destroy);
-        ADD("pthread_mutex_lock", pthread_mutex_lock);
-        ADD("pthread_mutex_trylock", pthread_mutex_trylock);
-        ADD("pthread_mutex_unlock", pthread_mutex_unlock);
-        ADD("pthread_mutexattr_init", pthread_mutexattr_init);
-        ADD("pthread_mutexattr_destroy", pthread_mutexattr_destroy);
-        ADD("pthread_mutexattr_settype", pthread_mutexattr_settype);
-        ADD("pthread_cond_init", pthread_cond_init);
-        ADD("pthread_cond_destroy", pthread_cond_destroy);
-        ADD("pthread_cond_wait", pthread_cond_wait);
-        ADD("pthread_cond_timedwait", pthread_cond_timedwait);
-        ADD("pthread_cond_signal", pthread_cond_signal);
-        ADD("pthread_cond_broadcast", pthread_cond_broadcast);
-        ADD("sem_init", sem_init);
-        ADD("sem_destroy", sem_destroy);
-        ADD("sem_wait", sem_wait);
-        ADD("sem_trywait", sem_trywait);
-        ADD("sem_post", sem_post);
-        ADD("sem_getvalue", sem_getvalue);
+        ADD("pthread_self", pthread_self_shim);
+        ADD("pthread_equal", pthread_equal_shim);
+        ADD("pthread_once", pthread_once_shim);
+        ADD("pthread_key_create", pthread_key_create_shim);
+        ADD("pthread_key_delete", pthread_key_delete_shim);
+        ADD("pthread_getspecific", pthread_getspecific_shim);
+        ADD("pthread_setspecific", pthread_setspecific_shim);
+        ADD("pthread_attr_init", pthread_attr_init_shim);
+        ADD("pthread_attr_destroy", pthread_attr_destroy_shim);
+        ADD("pthread_attr_setdetachstate", pthread_attr_setdetachstate_shim);
+        ADD("pthread_attr_setstacksize", pthread_attr_setstacksize_shim);
+        ADD("pthread_mutex_init", pthread_mutex_init_shim);
+        ADD("pthread_mutex_destroy", pthread_mutex_destroy_shim);
+        ADD("pthread_mutex_lock", pthread_mutex_lock_shim);
+        ADD("pthread_mutex_trylock", pthread_mutex_trylock_shim);
+        ADD("pthread_mutex_unlock", pthread_mutex_unlock_shim);
+        ADD("pthread_mutexattr_init", pthread_mutexattr_init_shim);
+        ADD("pthread_mutexattr_destroy", pthread_mutexattr_destroy_shim);
+        ADD("pthread_mutexattr_settype", pthread_mutexattr_settype_shim);
+        ADD("pthread_cond_init", pthread_cond_init_shim);
+        ADD("pthread_cond_destroy", pthread_cond_destroy_shim);
+        ADD("pthread_cond_wait", pthread_cond_wait_shim);
+        ADD("pthread_cond_timedwait", pthread_cond_timedwait_shim);
+        ADD("pthread_cond_signal", pthread_cond_signal_shim);
+        ADD("pthread_cond_broadcast", pthread_cond_broadcast_shim);
+        ADD("sem_init", sem_init_shim);
+        ADD("sem_destroy", sem_destroy_shim);
+        ADD("sem_wait", sem_wait_shim);
+        ADD("sem_trywait", sem_trywait_shim);
+        ADD("sem_post", sem_post_shim);
+        ADD("sem_getvalue", sem_getvalue_shim);
 
         /* dlopen */
         ADD("dlopen", dlopen_shim);

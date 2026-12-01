@@ -12,6 +12,7 @@
 #include <string.h>
 
 int _newlib_heap_size_user = 128 * 1024 * 1024;
+unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 
 static so_module g_lime_mod;
 static so_module g_app_mod;
