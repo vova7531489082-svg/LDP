@@ -96,7 +96,7 @@ int so_file_load(so_module *mod, const char *filename, uintptr_t load_addr) {
         opt.field_C = (SceUInt32)load_addr;
     }
 
-    mod->text_blockid = kuKernelAllocMemBlock("so_rx", SCE_KERNEL_MEMBLOCK_TYPE_USER_RX, total_size, load_addr ? &opt : NULL);
+    mod->text_blockid = kuKernelAllocMemBlock("so_rx", SCE_KERNEL_MEMBLOCK_TYPE_USER_RX, total_size, &opt);
     if (mod->text_blockid < 0) {
         dbg_log("[ERR] kuKernelAllocMemBlock failed for %s (size=0x%X): 0x%08X\n",
                 filename, (unsigned)total_size, mod->text_blockid);
