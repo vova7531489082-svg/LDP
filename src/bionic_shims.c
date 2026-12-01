@@ -16,6 +16,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <malloc.h>
+#include <psp2/kernel/processmgr.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -95,6 +97,7 @@ static void remap_path(const char *path, char *out, size_t out_sz) {
 }
 
 static FILE *fopen_shim(const char *path, const char *mode) {
+    static int s_fn = 0; if (s_fn++ < 40) dbg_log("[FS] fopen('%s', '%s')\n", path ? path : "null", mode ? mode : "null");
     char mapped[512];
     remap_path(path, mapped, sizeof(mapped));
     FILE *f = fopen(mapped, mode);
@@ -109,6 +112,7 @@ static FILE *fopen_shim(const char *path, const char *mode) {
 }
 
 static int open_shim(const char *path, int flags, ...) {
+    static int s_on = 0; if (s_on++ < 40) dbg_log("[FS] open('%s', 0x%X)\n", path ? path : "null", flags);
     char mapped[512];
     remap_path(path, mapped, sizeof(mapped));
     int fd = open(mapped, flags, 0666);
@@ -320,9 +324,38 @@ static void add_sym(const char *name, uintptr_t fn) {
 static char *g_dummy_environ_arr[] = { NULL };
 static char **g_dummy_environ = g_dummy_environ_arr;
 
+static size_t fwrite_shim(const void *ptr, size_t size, size_t nmemb, FILE *f) {
+    if ((const uint8_t *)f >= &g_bionic_sF[0][0] && (const uint8_t *)f < &g_bionic_sF[3][0]) {
+        size_t total = size * nmemb;
+        if (ptr && total > 0) {
+            char buf[256];
+            size_t n = total < sizeof(buf) - 1 ? total : sizeof(buf) - 1;
+            memcpy(buf, ptr, n);
+            buf[n] = '\0';
+            dbg_log("[STDIO] %s\n", buf);
+        }
+        return nmemb;
+    }
+    return fwrite(ptr, size, nmemb, f);
+}
+
+static void abort_shim(void) {
+    dbg_log("[FATAL] abort() called!\n");
+    dbg_close();
+    sceKernelExitProcess(0);
+}
+
+static void __attribute__((unused)) exit_shim(int code) {
+    dbg_log("[FATAL] exit(%d) called!\n", code);
+    dbg_close();
+    sceKernelExitProcess(0);
+}
 static void *mmap_shim(void *addr, size_t length, int prot, int flags, int fd, long offset) {
     (void)addr; (void)prot; (void)flags; (void)fd; (void)offset;
-    void *p = calloc(1, length ? length : 4096);
+    size_t sz = length ? length : 4096;
+    void *p = memalign(0x1000, sz);
+    if (p) memset(p, 0, sz);
+    dbg_log("[MMAP] len=0x%X -> %p\n", (unsigned)sz, p);
     return p ? p : (void *)-1;
 }
 
@@ -444,7 +477,7 @@ so_default_dynlib *get_bionic_dynlib(int *out_count) {
         ADD("fopen", fopen_shim);
         ADD("fclose", fclose);
         ADD("fread", fread);
-        ADD("fwrite", fwrite);
+        ADD("fwrite", fwrite_shim);
         ADD("fseek", fseek);
         ADD("ftell", ftell);
         ADD("feof", feof);
@@ -527,9 +560,9 @@ so_default_dynlib *get_bionic_dynlib(int *out_count) {
         ADD("localtime_r", localtime_r);
         ADD("mktime", mktime);
         ADD("strftime", strftime);
-        ADD("abort", abort);
-        ADD("exit", exit);
-        ADD("_exit", _exit);
+        ADD("abort", abort_shim);
+        ADD("exit", exit_shim);
+        ADD("_exit", exit_shim);
         ADD("getenv", getenv);
         ADD("setenv", setenv);
         ADD("setlocale", setlocale);
