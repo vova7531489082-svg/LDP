@@ -1,0 +1,63 @@
+name: Build Level Devil Vita VPK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITASDK: /usr/local/vitasdk
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake git curl bzip2 xz-utils libarchive-tools python3
+
+      - name: Install VitaSDK (SoftFP)
+        run: |
+          sudo mkdir -p "$VITASDK"
+          sudo chown -R "$(whoami)":"$(whoami)" "$VITASDK"
+          git clone --depth=1 https://github.com/vitasdk-softfp/vdpm /tmp/vdpm
+          cd /tmp/vdpm
+          ./bootstrap-vitasdk.sh
+          export PATH="$VITASDK/bin:$PATH"
+          ./install-all.sh
+          echo "$VITASDK/bin" >> "$GITHUB_PATH"
+
+      - name: Build and install kubridge, libmathneon, vitaShaRK, vitaGL (SoftFP)
+        run: |
+          export PATH="$VITASDK/bin:$PATH"
+
+          git clone --depth=1 https://github.com/TheOfficialFloW/kubridge /tmp/kubridge
+          cmake -S /tmp/kubridge -B /tmp/kubridge/build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+          cmake --build /tmp/kubridge/build --target kubridge_stub -j$(nproc)
+          cp /tmp/kubridge/kubridge.h "$VITASDK/arm-vita-eabi/include/"
+          cp /tmp/kubridge/build/libkubridge_stub.a "$VITASDK/arm-vita-eabi/lib/"
+
+          git clone --depth=1 https://github.com/Rinnegatamante/libmathneon /tmp/libmathneon
+          make -C /tmp/libmathneon CFLAGS="-O3 -mfpu=neon -mfloat-abi=softfp" -j$(nproc) install
+
+          git clone --depth=1 https://github.com/Rinnegatamante/vitaShaRK /tmp/vitaShaRK
+          make -C /tmp/vitaShaRK CFLAGS="-O3 -mfloat-abi=softfp" -j$(nproc) install
+
+          git clone --depth=1 https://github.com/Rinnegatamante/vitaGL /tmp/vitaGL
+          make -C /tmp/vitaGL SOFTFP_ABI=1 NO_DEBUG=1 HAVE_SHARK=1 -j$(nproc) install
+
+      - name: Configure and build Level Devil VPK
+        run: |
+          export PATH="$VITASDK/bin:$PATH"
+          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake"
+          cmake --build build -j$(nproc)
+          ls -lh build/leveldevil.vpk
+
+      - name: Upload VPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: leveldevil-vpk
+          path: build/leveldevil.vpk
