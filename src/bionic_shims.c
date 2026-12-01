@@ -165,13 +165,16 @@ static int fflush_shim(FILE *f) {
 static void *dlopen_shim(const char *filename, int flag) {
     (void)flag;
     dbg_log("[DL] dlopen('%s')\n", filename ? filename : "NULL");
-    return (void *)0x1337;
+    so_module *m = so_find_module(filename);
+    return m ? (void *)m : (void *)0x1337;
 }
 
 static void *dlsym_shim(void *handle, const char *symbol) {
     (void)handle;
     if (!symbol) return NULL;
-    uintptr_t addr = so_symbol_global(symbol);
+    uintptr_t addr = 0;
+    if (handle && handle != (void *)0x1337) addr = so_symbol((so_module *)handle, symbol);
+    if (!addr) addr = so_symbol_global(symbol);
     if (addr) {
         dbg_log("[DL] dlsym HIT(so): '%s' -> 0x%08X\n", symbol, (unsigned int)addr);
         return (void *)addr;

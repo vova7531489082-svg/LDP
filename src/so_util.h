@@ -51,4 +51,7 @@ void so_initialize(so_module *mod);
 uintptr_t so_symbol(so_module *mod, const char *symbol);
 uintptr_t so_symbol_global(const char *symbol);
 
+so_module *so_find_module(const char *name);
+void so_dump_exports(so_module *mod);
+
 #endif

@@ -113,7 +113,14 @@ int main(int argc, char *argv[]) {
     SDL_nativeRunMain_t run_main = (SDL_nativeRunMain_t)so_symbol(&g_lime_mod, "Java_org_libsdl_app_SDLActivity_nativeRunMain");
     if (run_main) {
         dbg_log("[BOOT] Calling SDLActivity_nativeRunMain...\n");
-        run_main(env, NULL, jni_new_string("libApplicationMain.so"), jni_new_string("SDL_main"), NULL);
+        so_dump_exports(&g_app_mod);
+        const char *entry = "SDL_main";
+        if (so_symbol(&g_app_mod, "SDL_main")) entry = "SDL_main";
+        else if (so_symbol(&g_app_mod, "hxcpp_main")) entry = "hxcpp_main";
+        else if (so_symbol(&g_app_mod, "main")) entry = "main";
+        else if (so_symbol(&g_app_mod, "hxRunLibrary")) entry = "hxRunLibrary";
+        dbg_log("[BOOT] Entry in libApplicationMain.so: '%s'\n", entry);
+        run_main(env, NULL, jni_new_string("libApplicationMain.so"), jni_new_string(entry), NULL);
     } else {
         dbg_log("[ERR] SDLActivity_nativeRunMain not found!\n");
     }

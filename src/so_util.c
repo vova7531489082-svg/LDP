@@ -351,3 +351,26 @@ void so_initialize(so_module *mod) {
     }
     dbg_log("[SO] Constructors done for %s\n", mod->name);
 }
+
+so_module *so_find_module(const char *name) {
+    if (!name) return NULL;
+    for (so_module *m = g_head; m; m = m->next) {
+        if (strstr(m->name, name)) return m;
+    }
+    return NULL;
+}
+
+void so_dump_exports(so_module *mod) {
+    if (!mod || !mod->dynsym || !mod->dynstr) return;
+    int shown = 0;
+    dbg_log("[SO] Exports of %s:\n", mod->name);
+    for (int i = 0; i < mod->num_dynsym; i++) {
+        Elf32_Sym *s = &mod->dynsym[i];
+        if (s->st_shndx != SHN_UNDEF && s->st_name) {
+            if (shown < 60)
+                dbg_log("[SO]   EXP: %s = 0x%08X\n", mod->dynstr + s->st_name, (unsigned)((uintptr_t)mod->text_base + s->st_value));
+            shown++;
+        }
+    }
+    dbg_log("[SO] Total exports: %d\n", shown);
+}
