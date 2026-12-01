@@ -10,7 +10,7 @@ endif()
 
 project(leveldevil_vita C CXX)
 include("${VITASDK}/share/vita.cmake" REQUIRED)
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,max-page-size=0x10000")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,max-page-size=0x10000 -Wl,-z,common-page-size=0x10000")
 
 set(VITA_APP_NAME "Level Devil")
 set(VITA_TITLEID  "LVLD00001")
