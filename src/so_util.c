@@ -77,52 +77,166 @@ int so_file_load(so_module *mod, const char *filename, uintptr_t load_addr) {
     }
 
     Elf32_Phdr *phdrs = (Elf32_Phdr *)(buf + ehdr->e_phoff);
-    uintptr_t min_vaddr = 0xFFFFFFFF;
-    uintptr_t max_vaddr = 0;
+    uintptr_t rx_min = 0xFFFFFFFF, rx_max = 0;
+    uintptr_t rw_min = 0xFFFFFFFF, rw_max = 0;
     for (int i = 0; i < ehdr->e_phnum; i++) {
         if (phdrs[i].p_type == PT_LOAD) {
-            if (phdrs[i].p_vaddr < min_vaddr) min_vaddr = phdrs[i].p_vaddr;
-            if (phdrs[i].p_vaddr + phdrs[i].p_memsz > max_vaddr)
-                max_vaddr = phdrs[i].p_vaddr + phdrs[i].p_memsz;
+            dbg_log("[SO]   PT_LOAD[%d]: flags=0x%X vaddr=0x%X filesz=0x%X memsz=0x%X\n",
+                    i, (unsigned)phdrs[i].p_flags, (unsigned)phdrs[i].p_vaddr,
+                    (unsigned)phdrs[i].p_filesz, (unsigned)phdrs[i].p_memsz);
+            if (phdrs[i].p_flags & PF_W) {
+                if (phdrs[i].p_vaddr < rw_min) rw_min = phdrs[i].p_vaddr;
+                if (phdrs[i].p_vaddr + phdrs[i].p_memsz > rw_max)
+                    rw_max = phdrs[i].p_vaddr + phdrs[i].p_memsz;
+            } else {
+                if (phdrs[i].p_vaddr < rx_min) rx_min = phdrs[i].p_vaddr;
+                if (phdrs[i].p_vaddr + phdrs[i].p_memsz > rx_max)
+                    rx_max = phdrs[i].p_vaddr + phdrs[i].p_memsz;
+            }
         }
     }
 
-    size_t total_size = ALIGN_MEM(max_vaddr - min_vaddr, 0x1000);
-    SceKernelAllocMemBlockKernelOpt opt;
-    memset(&opt, 0, sizeof(opt));
-    opt.size = sizeof(opt);
-    if (load_addr) {
-        opt.attr = 0x1;
-        opt.field_C = (SceUInt32)load_addr;
+    uintptr_t rx_base_off = rx_min & ~0xFFF;
+    size_t rx_size = ALIGN_MEM(rx_max - rx_base_off, 0x1000);
+    int has_rw = (rw_max > rw_min);
+    uintptr_t rw_base_off = has_rw ? (rw_min & ~0xFFF) : 0;
+    size_t rw_size = has_rw ? ALIGN_MEM(rw_max - rw_base_off, 0x1000) : 0;
+
+    if (has_rw && rx_base_off + rx_size > rw_base_off) {
+        dbg_log("[WARN] RX/RW overlap: rx_end=0x%X rw_start=0x%X\n",
+                (unsigned)(rx_base_off + rx_size), (unsigned)rw_base_off);
+        rx_size = rw_base_off - rx_base_off;
     }
 
-    mod->text_blockid = kuKernelAllocMemBlock("so_rx", SCE_KERNEL_MEMBLOCK_TYPE_USER_RX, total_size, &opt);
-    if (mod->text_blockid < 0) {
-        dbg_log("[ERR] kuKernelAllocMemBlock failed for %s (size=0x%X): 0x%08X\n",
-                filename, (unsigned)total_size, mod->text_blockid);
+    static uintptr_t g_next_load_addr = 0x98000000;
+    uintptr_t base_hint = load_addr ? load_addr : g_next_load_addr;
+    int alloc_ok = 0;
+
+    /* Attempt 1: align RW start to 1MB boundary so Vita SceSysmem never conflicts RX vs RW */
+    if (has_rw && !alloc_ok) {
+        uintptr_t rw_rel = rw_base_off - rx_base_off;
+        uintptr_t target_rw = ALIGN_MEM(base_hint + rw_rel, 0x100000);
+        uintptr_t target_rx = target_rw - rw_rel;
+
+        SceKernelAllocMemBlockKernelOpt opt_rx;
+        memset(&opt_rx, 0, sizeof(opt_rx));
+        opt_rx.size = sizeof(opt_rx);
+        opt_rx.attr = 0x1;
+        opt_rx.field_C = (SceUInt32)target_rx;
+
+        mod->text_blockid = kuKernelAllocMemBlock("so_rx", SCE_KERNEL_MEMBLOCK_TYPE_USER_RX, rx_size, &opt_rx);
+        if (mod->text_blockid >= 0) {
+            sceKernelGetMemBlockBase(mod->text_blockid, &mod->text_base);
+            SceKernelAllocMemBlockKernelOpt opt_rw;
+            memset(&opt_rw, 0, sizeof(opt_rw));
+            opt_rw.size = sizeof(opt_rw);
+            opt_rw.attr = 0x1;
+            opt_rw.field_C = (SceUInt32)((uintptr_t)mod->text_base + rw_rel);
+
+            mod->data_blockid = kuKernelAllocMemBlock("so_rw", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, rw_size, &opt_rw);
+            if (mod->data_blockid >= 0) {
+                sceKernelGetMemBlockBase(mod->data_blockid, &mod->data_base);
+                alloc_ok = 1;
+                dbg_log("[SO] Alloc#1 OK: RX=%p (0x%X), RW=%p (0x%X)\n",
+                        mod->text_base, (unsigned)rx_size, mod->data_base, (unsigned)rw_size);
+            } else {
+                dbg_log("[SO] Alloc#1 RW failed at 0x%X: 0x%08X\n",
+                        (unsigned)opt_rw.field_C, mod->data_blockid);
+                sceKernelFreeMemBlock(mod->text_blockid);
+                mod->text_blockid = -1;
+            }
+        } else {
+            dbg_log("[SO] Alloc#1 RX failed at 0x%X: 0x%08X\n",
+                    (unsigned)target_rx, mod->text_blockid);
+        }
+    }
+
+    /* Attempt 2: 1MB-aligned RX base (or kernel auto) + RW right at text_base + rw_rel */
+    if (!alloc_ok) {
+        uintptr_t target_rx = ALIGN_MEM(base_hint, 0x100000);
+        SceKernelAllocMemBlockKernelOpt opt_rx;
+        memset(&opt_rx, 0, sizeof(opt_rx));
+        opt_rx.size = sizeof(opt_rx);
+        opt_rx.attr = 0x1;
+        opt_rx.field_C = (SceUInt32)target_rx;
+
+        mod->text_blockid = kuKernelAllocMemBlock("so_rx", SCE_KERNEL_MEMBLOCK_TYPE_USER_RX, rx_size, &opt_rx);
+        if (mod->text_blockid < 0) {
+            dbg_log("[SO] Alloc#2 RX fixed failed at 0x%X: 0x%08X, trying auto...\n",
+                    (unsigned)target_rx, mod->text_blockid);
+            memset(&opt_rx, 0, sizeof(opt_rx));
+            opt_rx.size = sizeof(opt_rx);
+            mod->text_blockid = kuKernelAllocMemBlock("so_rx", SCE_KERNEL_MEMBLOCK_TYPE_USER_RX, rx_size, &opt_rx);
+        }
+        if (mod->text_blockid >= 0) {
+            sceKernelGetMemBlockBase(mod->text_blockid, &mod->text_base);
+            if (has_rw) {
+                uintptr_t rw_rel = rw_base_off - rx_base_off;
+                SceKernelAllocMemBlockKernelOpt opt_rw;
+                memset(&opt_rw, 0, sizeof(opt_rw));
+                opt_rw.size = sizeof(opt_rw);
+                opt_rw.attr = 0x1;
+                opt_rw.field_C = (SceUInt32)((uintptr_t)mod->text_base + rw_rel);
+
+                mod->data_blockid = kuKernelAllocMemBlock("so_rw", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW, rw_size, &opt_rw);
+                if (mod->data_blockid >= 0) {
+                    sceKernelGetMemBlockBase(mod->data_blockid, &mod->data_base);
+                    alloc_ok = 1;
+                    dbg_log("[SO] Alloc#2 OK: RX=%p (0x%X), RW=%p (0x%X)\n",
+                            mod->text_base, (unsigned)rx_size, mod->data_base, (unsigned)rw_size);
+                } else {
+                    dbg_log("[ERR] Alloc#2 RW failed at 0x%X: 0x%08X\n",
+                            (unsigned)opt_rw.field_C, mod->data_blockid);
+                    sceKernelFreeMemBlock(mod->text_blockid);
+                    mod->text_blockid = -1;
+                }
+            } else {
+                alloc_ok = 1;
+            }
+        } else {
+            dbg_log("[ERR] Alloc#2 RX auto failed: 0x%08X\n", mod->text_blockid);
+        }
+    }
+
+    if (!alloc_ok) {
         free(buf);
         return -4;
     }
 
-    sceKernelGetMemBlockBase(mod->text_blockid, &mod->text_base);
-    mod->text_size = total_size;
-    dbg_log("[SO] Loaded %s at %p (size=0x%X)\n", filename, mod->text_base, (unsigned)total_size);
+    mod->text_size = rx_size;
+    mod->data_size = rw_size;
+    if (!load_addr) {
+        uintptr_t end_addr = has_rw
+            ? ((uintptr_t)mod->data_base + rw_size)
+            : ((uintptr_t)mod->text_base + rx_size);
+        if (end_addr >= g_next_load_addr) {
+            g_next_load_addr = ALIGN_MEM(end_addr, 0x100000);
+        }
+    }
+    dbg_log("[SO] Loaded %s: RX=%p (0x%X) RW=%p (0x%X)\n",
+            filename, mod->text_base, (unsigned)rx_size, mod->data_base, (unsigned)rw_size);
 
     uint8_t *zero_page = (uint8_t *)calloc(1, 0x1000);
-    for (size_t off = 0; off < total_size; off += 0x1000) {
+    for (size_t off = 0; off < rx_size; off += 0x1000) {
         kuKernelCpuUnrestrictedMemcpy((uint8_t *)mod->text_base + off, zero_page, 0x1000);
     }
     free(zero_page);
+    if (has_rw) {
+        memset(mod->data_base, 0, rw_size);
+    }
 
     for (int i = 0; i < ehdr->e_phnum; i++) {
         if (phdrs[i].p_type == PT_LOAD) {
-            kuKernelCpuUnrestrictedMemcpy(
-                (uint8_t *)mod->text_base + (phdrs[i].p_vaddr - min_vaddr),
-                buf + phdrs[i].p_offset,
-                phdrs[i].p_filesz
-            );
+            if (phdrs[i].p_filesz > 0) {
+                uint8_t *dst = (uint8_t *)mod->text_base + (phdrs[i].p_vaddr - rx_base_off);
+                if (phdrs[i].p_flags & PF_W) {
+                    memcpy(dst, buf + phdrs[i].p_offset, phdrs[i].p_filesz);
+                } else {
+                    kuKernelCpuUnrestrictedMemcpy(dst, buf + phdrs[i].p_offset, phdrs[i].p_filesz);
+                }
+            }
         } else if (phdrs[i].p_type == PT_DYNAMIC) {
-            mod->dynamic = (Elf32_Dyn *)((uint8_t *)mod->text_base + (phdrs[i].p_vaddr - min_vaddr));
+            mod->dynamic = (Elf32_Dyn *)((uint8_t *)mod->text_base + (phdrs[i].p_vaddr - rx_base_off));
         }
     }
 
